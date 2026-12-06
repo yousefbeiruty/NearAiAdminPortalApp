@@ -6,80 +6,68 @@ import org.junit.Test
 /**
  * Unit tests for [AdminRoleValidator].
  *
- * Verifies the role validation matrix:
- * - `platform_admin` — accepted (primary role)
- * - `admin` — accepted (legacy backward compatibility)
- * - `merchant_admin` — rejected
- * - `customer` — rejected
- * - Unknown role — rejected
- * - Null role — rejected
- * - Blank role — rejected
- * - Malformed strings containing "admin" — rejected
+ * Verifies that role authorization matches the authenticated user's tenant scope.
  */
 class AdminRoleValidatorTest {
 
     @Test
-    fun `platform_admin role is accepted`() {
-        assertEquals(true, AdminRoleValidator.isAdminRole("platform_admin"))
+    fun `platform_admin is accepted without a tenant`() {
+        assertEquals(true, AdminRoleValidator.isAdminRole("platform_admin", null))
     }
 
     @Test
-    fun `legacy admin role is accepted`() {
-        assertEquals(true, AdminRoleValidator.isAdminRole("admin"))
+    fun `platform_admin is rejected when a tenant is present`() {
+        assertEquals(false, AdminRoleValidator.isAdminRole("platform_admin", "tenant-123"))
     }
 
     @Test
-    fun `merchant_admin role is rejected`() {
-        assertEquals(false, AdminRoleValidator.isAdminRole("merchant_admin"))
+    fun `merchant_admin is accepted with a tenant`() {
+        assertEquals(true, AdminRoleValidator.isAdminRole("merchant_admin", "tenant-123"))
+    }
+
+    @Test
+    fun `merchant_admin is rejected when tenant is missing`() {
+        assertEquals(false, AdminRoleValidator.isAdminRole("merchant_admin", null))
+    }
+
+    @Test
+    fun `merchant_admin is rejected when tenant is blank`() {
+        assertEquals(false, AdminRoleValidator.isAdminRole("merchant_admin", "   "))
+    }
+
+    @Test
+    fun `legacy generic admin role is rejected`() {
+        assertEquals(false, AdminRoleValidator.isAdminRole("admin", null))
+        assertEquals(false, AdminRoleValidator.isAdminRole("admin", "tenant-123"))
     }
 
     @Test
     fun `customer role is rejected`() {
-        assertEquals(false, AdminRoleValidator.isAdminRole("customer"))
+        assertEquals(false, AdminRoleValidator.isAdminRole("customer", "tenant-123"))
     }
 
     @Test
-    fun `unknown role is rejected`() {
-        assertEquals(false, AdminRoleValidator.isAdminRole("super_admin"))
+    fun `unknown roles are rejected`() {
+        assertEquals(false, AdminRoleValidator.isAdminRole("super_admin", null))
+        assertEquals(false, AdminRoleValidator.isAdminRole("administrator", null))
     }
 
     @Test
-    fun `another unknown role is rejected`() {
-        assertEquals(false, AdminRoleValidator.isAdminRole("administrator"))
+    fun `null and blank roles are rejected`() {
+        assertEquals(false, AdminRoleValidator.isAdminRole(null, null))
+        assertEquals(false, AdminRoleValidator.isAdminRole("", null))
+        assertEquals(false, AdminRoleValidator.isAdminRole("   ", null))
     }
 
     @Test
-    fun `null role is rejected`() {
-        assertEquals(false, AdminRoleValidator.isAdminRole(null))
+    fun `role matching is case sensitive`() {
+        assertEquals(false, AdminRoleValidator.isAdminRole("Platform_Admin", null))
+        assertEquals(false, AdminRoleValidator.isAdminRole("ADMIN", null))
     }
 
     @Test
-    fun `blank role is rejected`() {
-        assertEquals(false, AdminRoleValidator.isAdminRole(""))
-    }
-
-    @Test
-    fun `whitespace role is rejected`() {
-        assertEquals(false, AdminRoleValidator.isAdminRole("   "))
-    }
-
-    @Test
-    fun `case sensitive - Platform_Admin is rejected`() {
-        assertEquals(false, AdminRoleValidator.isAdminRole("Platform_Admin"))
-    }
-
-    @Test
-    fun `case sensitive - ADMIN is rejected`() {
-        assertEquals(false, AdminRoleValidator.isAdminRole("ADMIN"))
-    }
-
-    @Test
-    fun `malformed string containing admin is rejected`() {
-        assertEquals(false, AdminRoleValidator.isAdminRole("not_an_admin"))
-    }
-
-    @Test
-    fun `malformed string with admin prefix is rejected`() {
-        assertEquals(false, AdminRoleValidator.isAdminRole("admin_user"))
+    fun `malformed role values are rejected`() {
+        assertEquals(false, AdminRoleValidator.isAdminRole("not_an_admin", null))
+        assertEquals(false, AdminRoleValidator.isAdminRole("admin_user", "tenant-123"))
     }
 }

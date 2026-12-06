@@ -19,6 +19,26 @@ fun getFlavorProperties(flavorName: String): Properties {
     return props
 }
 
+fun validateMerchantStorefrontAuthority(authority: String) {
+    val labels = authority.split('.')
+    val validLabel = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+    require(
+        authority.length <= 253 &&
+            labels.size >= 3 &&
+            labels.takeLast(2) == listOf("nearai", "test") &&
+            labels.dropLast(2).all { validLabel.matches(it) }
+    ) {
+        "merchantStorefrontAuthority must be a DNS hostname under *.nearai.test, without a scheme or port"
+    }
+}
+
+val merchantStorefrontAuthorityProperty = providers.gradleProperty("merchantStorefrontAuthority").orNull
+val approvedPlatformBaseUrls = mapOf(
+    "dev" to "http://10.0.2.2:8081/",
+    "e2e" to "http://10.0.2.2:8084/",
+    "production" to "https://api.nearai.dev/"
+)
+
 android {
     namespace = "com.nearai.admin"
     compileSdk {
@@ -60,7 +80,24 @@ android {
 
     productFlavors.all {
         val flavorProperties = getFlavorProperties(name)
-        buildConfigField("String", "BASE_URL", "\"${flavorProperties["BASE_URL"]}\"")
+        val platformBaseUrl = flavorProperties.getProperty("BASE_URL")
+            ?: error("Missing BASE_URL in gradle/wrapper/$name.properties")
+        require(platformBaseUrl == approvedPlatformBaseUrls[name]) {
+            "The $name API base URL must remain the explicitly approved platform URL"
+        }
+
+        val supportsMerchantContext = name == "dev" || name == "e2e"
+        val merchantAuthority = merchantStorefrontAuthorityProperty.takeIf { supportsMerchantContext }
+        if (merchantAuthority != null) {
+            validateMerchantStorefrontAuthority(merchantAuthority)
+        }
+
+        buildConfigField("String", "BASE_URL", "\"$platformBaseUrl\"")
+        buildConfigField(
+            "String",
+            "MERCHANT_STOREFRONT_AUTHORITY",
+            "\"${merchantAuthority.orEmpty()}\""
+        )
     }
 
     buildTypes {

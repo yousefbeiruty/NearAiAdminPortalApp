@@ -5,14 +5,12 @@ package com.nearai.admin.core.security
  *
  * The backend UserRole enum defines four roles:
  * - `customer` — storefront user
- * - `admin` — legacy tenant-level admin (preserved for backward compatibility)
+ * - `admin` — legacy generic administrator (rejected)
  * - `merchant_admin` — tenant-level merchant admin
  * - `platform_admin` — global platform operator
  *
- * This Admin application serves as the **Platform Admin Console**.
- * Only `platform_admin` and legacy `admin` are accepted.
- * `merchant_admin` is explicitly rejected — merchant administrators
- * should use the merchant-facing application, not the global console.
+ * This Admin application accepts platform and tenant administrators only when
+ * the role matches the authenticated user's tenant scope.
  *
  * The backend remains the security authority. These client-side checks
  * are a convenience layer that prevents non-admin users from proceeding
@@ -21,19 +19,23 @@ package com.nearai.admin.core.security
 object AdminRoleValidator {
 
     /**
-     * Returns true if the given role string is authorized for the Admin application.
+     * Returns true when the role and tenant scope identify an authorized admin user.
      *
      * Accepted roles:
-     * - `"platform_admin"` — global platform operator (primary role)
-     * - `"admin"` — legacy tenant-level admin (backward compatibility)
+     * - `"platform_admin"` — global platform operator with no tenant
+     * - `"merchant_admin"` — tenant administrator with a tenant ID
      *
      * Rejected roles:
-     * - `"merchant_admin"` — merchant-level admin
+     * - `"admin"` — legacy generic admin role
      * - `"customer"` — storefront user
      * - Any unknown, null, blank, or malformed role string
      */
-    fun isAdminRole(role: String?): Boolean {
+    fun isAdminRole(role: String?, tenantId: String?): Boolean {
         if (role.isNullOrBlank()) return false
-        return role == "platform_admin" || role == "admin"
+        return when (role) {
+            "platform_admin" -> tenantId == null
+            "merchant_admin" -> !tenantId.isNullOrBlank()
+            else -> false
+        }
     }
 }

@@ -4,6 +4,7 @@ import com.nearai.admin.core.common.AppError
 import com.nearai.admin.core.common.Result
 import com.nearai.admin.core.common.toAppError
 import com.nearai.admin.core.network.ApiErrorParser
+import com.nearai.admin.core.security.AdminAuthenticationContext
 import com.nearai.admin.core.security.TokenStorage
 import com.nearai.admin.feature.auth.domain.AdminSession
 import com.nearai.admin.feature.auth.domain.AuthRepository
@@ -24,12 +25,13 @@ import javax.inject.Singleton
  * - Login returns access_token, refresh_token, token_type, expires_in, user_id, email
  * - Refresh returns new access_token and refresh_token (rotation)
  * - Logout revokes the refresh token
- * - /me returns id, email, role, is_active, email_verified, created_at
+ * - /me returns id, email, role, tenant_id, is_active, email_verified, created_at
  */
 @Singleton
 class RealAuthRepository @Inject constructor(
     private val authApiService: AuthApiService,
-    private val tokenStorage: TokenStorage
+    private val tokenStorage: TokenStorage,
+    private val authenticationContext: AdminAuthenticationContext
 ) : AuthRepository {
 
     override suspend fun signIn(email: String, password: String): Result<SignInResponse> {
@@ -60,16 +62,27 @@ class RealAuthRepository @Inject constructor(
                 return Result.Error(AppError.AuthenticationError("Email not verified. Please verify your email first."))
             }
 
-            // Save role after validation passes
-            tokenStorage.saveUserRole(userInfo.role)
-            tokenStorage.saveUserEmail(userInfo.email)
+            if (!authenticationContext.allowsAdminProfile(userInfo.role, userInfo.tenantId)) {
+                tokenStorage.clearAll()
+                return Result.Error(
+                    AppError.AuthenticationError(
+                        message = AppError.AUTH_CONTEXT_MISMATCH_ERROR_CODE,
+                        errorCode = AppError.AUTH_CONTEXT_MISMATCH_ERROR_CODE
+                    )
+                )
+            }
 
             val session = AdminSession(
                 email = userInfo.email,
                 role = userInfo.role,
                 accessToken = response.accessToken,
-                refreshToken = response.refreshToken
+                refreshToken = response.refreshToken,
+                tenantId = userInfo.tenantId
             )
+
+            tokenStorage.saveUserRole(session.role)
+            tokenStorage.saveUserTenantId(session.tenantId)
+            tokenStorage.saveUserEmail(session.email)
 
             Result.Success(SignInResponse.Session(session))
         } catch (e: HttpException) {
@@ -107,18 +120,30 @@ class RealAuthRepository @Inject constructor(
             tokenStorage.saveAccessToken(response.accessToken)
             tokenStorage.saveRefreshToken(response.refreshToken)
 
-            // Get current user info to retrieve role
+            // Get the authenticated user's role and tenant scope
             val userInfo = authApiService.getCurrentUser()
 
-            tokenStorage.saveUserRole(userInfo.role)
-            tokenStorage.saveUserEmail(userInfo.email)
+            if (!authenticationContext.allowsAdminProfile(userInfo.role, userInfo.tenantId)) {
+                tokenStorage.clearAll()
+                return Result.Error(
+                    AppError.AuthenticationError(
+                        message = AppError.AUTH_CONTEXT_MISMATCH_ERROR_CODE,
+                        errorCode = AppError.AUTH_CONTEXT_MISMATCH_ERROR_CODE
+                    )
+                )
+            }
 
             val session = AdminSession(
                 email = userInfo.email,
                 role = userInfo.role,
                 accessToken = response.accessToken,
-                refreshToken = response.refreshToken
+                refreshToken = response.refreshToken,
+                tenantId = userInfo.tenantId
             )
+
+            tokenStorage.saveUserRole(session.role)
+            tokenStorage.saveUserTenantId(session.tenantId)
+            tokenStorage.saveUserEmail(session.email)
 
             Result.Success(session)
         } catch (e: HttpException) {

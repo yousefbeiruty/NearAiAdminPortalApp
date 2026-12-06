@@ -29,8 +29,8 @@ import retrofit2.http.POST
  *
  * GET /api/v1/auth/me
  *   Header: Authorization: Bearer <access_token>
- *   Response: { "id": "...", "email": "...", "role": "...", "is_active": true,
- *               "email_verified": true, "created_at": "..." }
+ *   Response: { "id": "...", "email": "...", "role": "...", "tenant_id": null,
+ *               "is_active": true, "email_verified": true, "created_at": "..." }
  *
  * Error responses:
  * - 401: Invalid credentials or expired token
@@ -95,6 +95,7 @@ data class UserInfoDto(
     val id: String,
     val email: String,
     val role: String,
+    @SerialName("tenant_id") val tenantId: String? = null,
     val is_active: Boolean = true,
     @SerialName("email_verified") val emailVerified: Boolean = true,
     @SerialName("created_at") val createdAt: String? = null

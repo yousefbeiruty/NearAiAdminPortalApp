@@ -2,6 +2,7 @@ package com.nearai.admin.feature.auth.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nearai.admin.R
 import com.nearai.admin.core.common.AppError
 import com.nearai.admin.core.common.Result
 import com.nearai.admin.core.security.SessionManager
@@ -24,6 +25,7 @@ data class AuthUiState(
     val totpDigits: List<String> = List(6) { "" },
     val isLoading: Boolean = false,
     val error: String? = null,
+    val errorMessageResourceId: Int? = null,
     val isMfaRequired: Boolean = false,
     val mfaHint: String? = null,
     val isNotAdmin: Boolean = false,
@@ -62,14 +64,14 @@ class AuthViewModel @Inject constructor(
      * Updates the email field.
      */
     fun onEmailChanged(email: String) {
-        _uiState.update { it.copy(email = email, error = null) }
+        _uiState.update { it.copy(email = email, error = null, errorMessageResourceId = null) }
     }
 
     /**
      * Updates the password field.
      */
     fun onPasswordChanged(password: String) {
-        _uiState.update { it.copy(password = password, error = null) }
+        _uiState.update { it.copy(password = password, error = null, errorMessageResourceId = null) }
     }
 
     /**
@@ -82,7 +84,7 @@ class AuthViewModel @Inject constructor(
         _uiState.update { state ->
             val digits = state.totpDigits.toMutableList()
             digits[index] = digit
-            state.copy(totpDigits = digits, error = null)
+            state.copy(totpDigits = digits, error = null, errorMessageResourceId = null)
         }
     }
 
@@ -93,12 +95,14 @@ class AuthViewModel @Inject constructor(
     fun onSignIn() {
         val state = _uiState.value
         if (state.email.isBlank() || state.password.isBlank()) {
-            _uiState.update { it.copy(error = "Please enter email and password.") }
+            _uiState.update {
+                it.copy(error = "Please enter email and password.", errorMessageResourceId = null)
+            }
             return
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            _uiState.update { it.copy(isLoading = true, error = null, errorMessageResourceId = null) }
 
             when (val result = authRepository.signIn(state.email, state.password)) {
                 is Result.Success -> {
@@ -114,7 +118,8 @@ class AuthViewModel @Inject constructor(
                                 accessToken = session.accessToken,
                                 refreshToken = session.refreshToken,
                                 email = session.email,
-                                role = session.role
+                                role = session.role,
+                                tenantId = session.tenantId
                             )
                             _event.value = AuthEvent.NavigateToDashboard
                         }
@@ -130,13 +135,24 @@ class AuthViewModel @Inject constructor(
                     }
                 }
                 is Result.Error -> {
-                    val errorMsg = result.exception.message ?: "Authentication failed."
-                    val isInactive = errorMsg.contains("inactive", ignoreCase = true)
-                    val isUnverified = errorMsg.contains("not verified", ignoreCase = true)
+                    val isAuthContextMismatch =
+                        result.exception.errorCode == AppError.AUTH_CONTEXT_MISMATCH_ERROR_CODE
+                    val errorMsg = if (isAuthContextMismatch) {
+                        null
+                    } else {
+                        result.exception.message ?: "Authentication failed."
+                    }
+                    val isInactive = errorMsg?.contains("inactive", ignoreCase = true) == true
+                    val isUnverified = errorMsg?.contains("not verified", ignoreCase = true) == true
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             error = errorMsg,
+                            errorMessageResourceId = if (isAuthContextMismatch) {
+                                R.string.auth_error_context_mismatch
+                            } else {
+                                null
+                            },
                             isAccountInactive = isInactive,
                             isEmailUnverified = isUnverified
                         )
@@ -157,18 +173,22 @@ class AuthViewModel @Inject constructor(
         val totpCode = state.totpDigits.joinToString("")
 
         if (totpCode.length != 6) {
-            _uiState.update { it.copy(error = "Please enter all 6 digits.") }
+            _uiState.update {
+                it.copy(error = "Please enter all 6 digits.", errorMessageResourceId = null)
+            }
             return
         }
 
         val challengeId = currentChallengeId
         if (challengeId == null) {
-            _uiState.update { it.copy(error = "MFA challenge expired. Please sign in again.") }
+            _uiState.update {
+                it.copy(error = "MFA challenge expired. Please sign in again.", errorMessageResourceId = null)
+            }
             return
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            _uiState.update { it.copy(isLoading = true, error = null, errorMessageResourceId = null) }
 
             when (val result = authRepository.verifyMfa(challengeId, totpCode)) {
                 is Result.Success -> {
@@ -182,7 +202,8 @@ class AuthViewModel @Inject constructor(
                         accessToken = session.accessToken,
                         refreshToken = session.refreshToken,
                         email = session.email,
-                        role = session.role
+                        role = session.role,
+                        tenantId = session.tenantId
                     )
                     _event.value = AuthEvent.NavigateToDashboard
                 }
@@ -190,7 +211,8 @@ class AuthViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            error = result.exception.message
+                            error = result.exception.message,
+                            errorMessageResourceId = null
                         )
                     }
                 }
@@ -205,6 +227,6 @@ class AuthViewModel @Inject constructor(
      * Clears the error message.
      */
     fun clearError() {
-        _uiState.update { it.copy(error = null) }
+        _uiState.update { it.copy(error = null, errorMessageResourceId = null) }
     }
 }

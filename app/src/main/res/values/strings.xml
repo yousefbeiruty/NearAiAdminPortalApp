@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">NearAiAdminPortal</string>
+    <string name="auth_error_context_mismatch">This account is not authorized for the configured Admin access path.</string>
 </resources>

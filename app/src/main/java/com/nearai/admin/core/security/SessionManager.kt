@@ -29,7 +29,8 @@ sealed interface SessionState {
  */
 @Singleton
 class SessionManager @Inject constructor(
-    private val tokenStorage: TokenStorage
+    private val tokenStorage: TokenStorage,
+    private val authenticationContext: AdminAuthenticationContext
 ) {
 
     private val _sessionState = MutableStateFlow<SessionState>(SessionState.Unauthenticated)
@@ -49,7 +50,7 @@ class SessionManager @Inject constructor(
      */
     suspend fun restoreSession() = withContext(Dispatchers.IO) {
         if (tokenStorage.hasValidAdminSession()) {
-            val role = tokenStorage.getUserRole() ?: "admin"
+            val role = tokenStorage.getUserRole() ?: return@withContext
             val email = tokenStorage.getUserEmail() ?: "admin"
             _sessionState.value = SessionState.Authenticated(email = email, role = role)
         } else {
@@ -63,11 +64,16 @@ class SessionManager @Inject constructor(
 
     /**
      * Called after successful authentication. Persists tokens and updates state.
-     * Accepts "platform_admin" (primary) and "admin" (legacy backward compatibility).
-     * Rejects "merchant_admin", "customer", and any unknown role.
+     * Validates the role against the tenant scope returned for the authenticated user.
      */
-    fun login(accessToken: String, refreshToken: String, email: String, role: String) {
-        if (!AdminRoleValidator.isAdminRole(role)) {
+    fun login(
+        accessToken: String,
+        refreshToken: String,
+        email: String,
+        role: String,
+        tenantId: String?
+    ) {
+        if (!authenticationContext.allowsAdminProfile(role, tenantId)) {
             // Non-admin user attempted to access admin app — clear any tokens
             tokenStorage.clearAll()
             _sessionState.value = SessionState.NotAdmin
@@ -76,6 +82,7 @@ class SessionManager @Inject constructor(
         tokenStorage.saveAccessToken(accessToken)
         tokenStorage.saveRefreshToken(refreshToken)
         tokenStorage.saveUserRole(role)
+        tokenStorage.saveUserTenantId(tenantId)
         tokenStorage.saveUserEmail(email)
         _sessionState.value = SessionState.Authenticated(email = email, role = role)
     }

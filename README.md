@@ -491,11 +491,21 @@ Shared spacing, padding, corner-radius, and component-size tokens are defined in
 
 ## Build Configuration
 
-### Build Types
-| Build Type | API Base URL | Use Case |
+### Build Flavors
+| Flavor | API Base URL | Use Case |
 |---|---|---|
-| **Debug** | `https://api-dev.nearai.dev/` | Development and testing |
-| **Release** | `https://api.nearai.dev/` | Production |
+| **dev** | `http://10.0.2.2:8081/` | Local development |
+| **e2e** | `http://10.0.2.2:8084/` | End-to-end testing |
+| **production** | `https://api.nearai.dev/` | Production |
+
+### Local merchant API context
+The `dev` and `e2e` flavors use the explicitly allowlisted platform URLs in `gradle/wrapper/dev.properties` and `gradle/wrapper/e2e.properties` by default (`http://10.0.2.2:8081/` and `http://10.0.2.2:8084/`). To target a development merchant storefront, set the build-time Gradle property to its approved `*.nearai.test` hostname, for example:
+
+```bash
+./gradlew :app:assembleDevDebug -PmerchantStorefrontAuthority=merchant-a.nearai.test
+```
+
+For `e2e`, use `:app:assembleE2eDebug` with the same property. The selected hostname is kept as the request authority while its DNS lookup is routed to the emulator's `10.0.2.2` address; the flavor's scheme, port, and path remain unchanged. The override runs only in debug `dev`/`e2e` variants; release and production use normal DNS. Without the property, requests keep using the explicitly approved platform host. Platform administrators remain on that platform authentication path, while merchant administrators must use an explicitly configured storefront hostname. Tenant scope and role continue to come from authenticated backend responses; the client does not add tenant-ID or `X-Forwarded-Host` headers. Persisted session state is bound to the configured merchant hostname or platform API origin and is cleared when that context changes.
 
 ### Dependencies
 Key dependencies are managed via Gradle Version Catalog (`gradle/libs.versions.toml`):

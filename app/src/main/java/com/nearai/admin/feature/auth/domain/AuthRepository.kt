@@ -9,15 +9,14 @@ data class AdminSession(
     val email: String,
     val role: String,
     val accessToken: String,
-    val refreshToken: String
+    val refreshToken: String,
+    val tenantId: String? = null
 ) {
     /**
-     * Returns true if this session belongs to a user with an authorized admin role.
-     * Accepts "platform_admin" (primary) and "admin" (legacy backward compatibility).
-     * Rejects "merchant_admin", "customer", and any unknown role.
+     * Returns true when the authenticated user's role matches their tenant scope.
      */
     val isAdmin: Boolean
-        get() = com.nearai.admin.core.security.AdminRoleValidator.isAdminRole(role)
+        get() = com.nearai.admin.core.security.AdminRoleValidator.isAdminRole(role, tenantId)
 }
 
 /**

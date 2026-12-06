@@ -49,7 +49,7 @@ class FakeAuthRepository @Inject constructor(
         return com.nearai.admin.feature.auth.data.UserInfoDto(
             id = "dev-user-001",
             email = "admin@nearai.dev",
-            role = "admin",
+            role = "platform_admin",
             is_active = true,
             emailVerified = true,
             createdAt = "2024-01-01T00:00:00Z"
@@ -68,7 +68,7 @@ class FakeAuthRepository @Inject constructor(
 
             val session = AdminSession(
                 email = "admin@nearai.dev",
-                role = "admin",
+                role = "platform_admin",
                 accessToken = "dev-access-token-placeholder",
                 refreshToken = "dev-refresh-token-placeholder"
             )
@@ -86,17 +86,20 @@ class FakeAuthRepository @Inject constructor(
     override suspend fun refreshToken(): Result<AdminSession> {
         val accessToken = tokenStorage.getAccessToken()
         val refreshToken = tokenStorage.getRefreshToken()
-        val role = tokenStorage.getUserRole() ?: "admin"
+        val role = tokenStorage.getUserRole()
+            ?: return Result.Error(AppError.AuthenticationError("No stored admin role available"))
+        val tenantId = tokenStorage.getUserTenantId()
 
         return if (!accessToken.isNullOrBlank() && !refreshToken.isNullOrBlank()) {
-            Result.Success(
-                AdminSession(
-                    email = "admin@nearai.dev",
-                    role = role,
-                    accessToken = accessToken,
-                    refreshToken = refreshToken
-                )
+            val session = AdminSession(
+                email = "admin@nearai.dev",
+                role = role,
+                accessToken = accessToken,
+                refreshToken = refreshToken,
+                tenantId = tenantId
             )
+            if (session.isAdmin) Result.Success(session)
+            else Result.Error(AppError.AuthenticationError("Stored user is not authorized for the Admin app"))
         } else {
             Result.Error(AppError.AuthenticationError("No stored session to refresh"))
         }

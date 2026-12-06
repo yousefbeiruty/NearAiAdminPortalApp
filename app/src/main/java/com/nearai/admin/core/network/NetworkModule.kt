@@ -3,6 +3,7 @@ package com.nearai.admin.core.network
 import com.nearai.admin.BuildConfig
 import com.nearai.admin.core.common.AppError
 import com.nearai.admin.core.common.toAppError
+import com.nearai.admin.core.security.AdminAuthenticationContext
 import com.nearai.admin.core.security.TokenStorage
 import dagger.Module
 import dagger.Provides
@@ -16,8 +17,14 @@ import retrofit2.HttpException
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
 
 private const val JSON_CONTENT_TYPE = "application/json"
+
+private fun configuredMerchantAuthority(): String? {
+    if (!BuildConfig.DEBUG || BuildConfig.FLAVOR !in setOf("dev", "e2e")) return null
+    return BuildConfig.MERCHANT_STOREFRONT_AUTHORITY.takeIf { it.isNotBlank() }
+}
 
 /**
  * Returns true if the given URL path is an authentication endpoint.
@@ -48,6 +55,13 @@ object NetworkModule {
     fun provideJson(): Json = json
 
     @Provides
+    @Singleton
+    fun provideAdminAuthenticationContext(): AdminAuthenticationContext = AdminAuthenticationContext(
+        merchantAuthority = configuredMerchantAuthority(),
+        platformBaseUrl = BuildConfig.BASE_URL
+    )
+
+    @Provides
     fun provideOkHttpClient(
         tokenStorage: TokenStorage
     ): OkHttpClient {
@@ -75,6 +89,13 @@ object NetworkModule {
         }
 
         return OkHttpClient.Builder()
+            .dns(
+                ApiEndpointConfiguration.createDns(
+                    platformBaseUrl = BuildConfig.BASE_URL,
+                    merchantAuthority = configuredMerchantAuthority(),
+                    enableMerchantRouting = BuildConfig.DEBUG && BuildConfig.FLAVOR in setOf("dev", "e2e")
+                )
+            )
             .addInterceptor(loggingInterceptor)
             // Authorization header interceptor — reads access token from secure storage
             .addInterceptor { chain ->
@@ -108,7 +129,12 @@ object NetworkModule {
         json: Json
     ): Retrofit {
         return Retrofit.Builder()
-            .baseUrl(BuildConfig.BASE_URL)
+            .baseUrl(
+                ApiEndpointConfiguration.resolveApiBaseUrl(
+                    platformBaseUrl = BuildConfig.BASE_URL,
+                    merchantAuthority = configuredMerchantAuthority()
+                )
+            )
             .client(okHttpClient)
             .addConverterFactory(json.asConverterFactory(JSON_CONTENT_TYPE.toMediaType()))
             .build()

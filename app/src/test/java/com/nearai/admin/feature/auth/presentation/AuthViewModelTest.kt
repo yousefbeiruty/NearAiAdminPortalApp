@@ -1,6 +1,7 @@
 package com.nearai.admin.feature.auth.presentation
 
 import app.cash.turbine.test
+import com.nearai.admin.R
 import com.nearai.admin.core.common.AppError
 import com.nearai.admin.core.common.Result
 import com.nearai.admin.core.security.SessionManager
@@ -11,6 +12,7 @@ import com.nearai.admin.feature.auth.domain.SignInResponse
 import io.mockk.MockKAnnotations
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.verify
 import io.mockk.impl.annotations.RelaxedMockK
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -98,6 +100,27 @@ class AuthViewModelTest {
 
     @Test
     fun `onSignIn success with direct session navigates to dashboard`() = runTest {
+        val session = AdminSession("admin@nearai.dev", "platform_admin", "access", "refresh")
+        coEvery { authRepository.signIn(any(), any()) } returns Result.Success(
+            SignInResponse.Session(session)
+        )
+
+        val viewModel = createViewModel()
+        viewModel.onEmailChanged("admin@nearai.dev")
+        viewModel.onPasswordChanged("password")
+        viewModel.onSignIn()
+
+        coVerify { sessionManager.login("access", "refresh", "admin@nearai.dev", "platform_admin", null) }
+
+        viewModel.event.test {
+            val event = awaitItem()
+            assertTrue(event is AuthEvent.NavigateToDashboard)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `onSignIn with legacy generic admin role is rejected`() = runTest {
         val session = AdminSession("admin@nearai.dev", "admin", "access", "refresh")
         coEvery { authRepository.signIn(any(), any()) } returns Result.Success(
             SignInResponse.Session(session)
@@ -108,13 +131,8 @@ class AuthViewModelTest {
         viewModel.onPasswordChanged("password")
         viewModel.onSignIn()
 
-        coVerify { sessionManager.login("access", "refresh", "admin@nearai.dev", "admin") }
-
-        viewModel.event.test {
-            val event = awaitItem()
-            assertTrue(event is AuthEvent.NavigateToDashboard)
-            cancelAndIgnoreRemainingEvents()
-        }
+        assertTrue(viewModel.uiState.value.isNotAdmin)
+        verify(exactly = 0) { sessionManager.login(any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -147,6 +165,29 @@ class AuthViewModelTest {
 
         assertEquals("Invalid credentials", viewModel.uiState.value.error)
         assertFalse(viewModel.uiState.value.isLoading)
+    }
+
+    @Test
+    fun `onSignIn context mismatch exposes localized resource instead of internal code`() = runTest {
+        coEvery { authRepository.signIn(any(), any()) } returns Result.Error(
+            AppError.AuthenticationError(
+                message = AppError.AUTH_CONTEXT_MISMATCH_ERROR_CODE,
+                errorCode = AppError.AUTH_CONTEXT_MISMATCH_ERROR_CODE
+            )
+        )
+
+        val viewModel = createViewModel()
+        viewModel.onEmailChanged("admin@nearai.dev")
+        viewModel.onPasswordChanged("password")
+        viewModel.onSignIn()
+
+        assertNull(viewModel.uiState.value.error)
+        assertEquals(R.string.auth_error_context_mismatch, viewModel.uiState.value.errorMessageResourceId)
+        verify(exactly = 0) { sessionManager.login(any(), any(), any(), any(), any()) }
+
+        viewModel.onEmailChanged("another-admin@nearai.dev")
+
+        assertNull(viewModel.uiState.value.errorMessageResourceId)
     }
 
     @Test
@@ -189,7 +230,7 @@ class AuthViewModelTest {
         coEvery { authRepository.signIn(any(), any()) } returns Result.Success(
             SignInResponse.MfaRequired(challenge)
         )
-        val session = AdminSession("admin@nearai.dev", "admin", "access", "refresh")
+        val session = AdminSession("admin@nearai.dev", "platform_admin", "access", "refresh")
         coEvery { authRepository.verifyMfa("ch-001", "123456") } returns Result.Success(session)
 
         val viewModel = createViewModel()
@@ -206,7 +247,7 @@ class AuthViewModelTest {
         viewModel.onTotpDigitChanged(5, "6")
         viewModel.onVerifyMfa()
 
-        coVerify { sessionManager.login("access", "refresh", "admin@nearai.dev", "admin") }
+        coVerify { sessionManager.login("access", "refresh", "admin@nearai.dev", "platform_admin", null) }
 
         viewModel.event.test {
             val event = awaitItem()

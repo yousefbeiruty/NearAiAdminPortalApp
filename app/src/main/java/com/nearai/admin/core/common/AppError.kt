@@ -9,6 +9,10 @@ sealed interface AppError {
     val message: String
     val errorCode: String?
 
+    companion object {
+        const val AUTH_CONTEXT_MISMATCH_ERROR_CODE = "AUTH_CONTEXT_MISMATCH"
+    }
+
     data class NetworkError(override val message: String = "No internet connection", override val errorCode: String? = "NETWORK_ERROR") : AppError
     data class ServerError(override val message: String, val statusCode: Int, override val errorCode: String? = "SERVER_ERROR") : AppError
     data class AuthenticationError(override val message: String, override val errorCode: String? = "AUTH_ERROR") : AppError

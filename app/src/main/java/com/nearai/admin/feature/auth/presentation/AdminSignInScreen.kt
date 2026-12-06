@@ -331,6 +331,12 @@ private fun MfaCard(
     totpFocusIndex: Int,
     onTotpFocusChanged: (Int) -> Unit
 ) {
+    val errorMessage = if (uiState.errorMessageResourceId != null) {
+        stringResource(uiState.errorMessageResourceId)
+    } else {
+        uiState.error
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -387,7 +393,7 @@ private fun MfaCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = uiState.error ?: stringResource(R.string.auth_error_access_denied),
+                            text = errorMessage ?: stringResource(R.string.auth_error_access_denied),
                             style = MaterialTheme.typography.bodySmall,
                             color = RoseDark
                         )
@@ -412,7 +418,7 @@ private fun MfaCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = uiState.error ?: stringResource(R.string.auth_error_account_inactive),
+                            text = errorMessage ?: stringResource(R.string.auth_error_account_inactive),
                             style = MaterialTheme.typography.bodySmall,
                             color = AmberDark
                         )
@@ -437,16 +443,16 @@ private fun MfaCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = uiState.error ?: stringResource(R.string.auth_error_email_not_verified),
+                            text = errorMessage ?: stringResource(R.string.auth_error_email_not_verified),
                             style = MaterialTheme.typography.bodySmall,
                             color = AmberDark,
                             modifier = Modifier.testTag("signInError")
                         )
                     }
                 }
-            } else if (!uiState.error.isNullOrBlank()) {
+            } else if (!errorMessage.isNullOrBlank()) {
                 Text(
-                    text = uiState.error,
+                    text = errorMessage,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("signInError")
