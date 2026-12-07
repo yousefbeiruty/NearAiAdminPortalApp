@@ -69,7 +69,7 @@ class TokenRefreshManagerTest {
     @Test
     fun `401 triggers refresh and retry on success`() = runTest {
         val manager = createManager()
-        val newSession = AdminSession("admin@nearai.dev", "admin", "newAccess", "newRefresh")
+        val newSession = AdminSession("admin@nearai.dev", "platform_admin", "newAccess", "newRefresh")
 
         coEvery { authRepository.refreshToken() } returns Result.Success(newSession)
 
@@ -107,7 +107,7 @@ class TokenRefreshManagerTest {
     @Test
     fun `401 with retry still failing returns retry error`() = runTest {
         val manager = createManager()
-        val newSession = AdminSession("admin@nearai.dev", "admin", "newAccess", "newRefresh")
+        val newSession = AdminSession("admin@nearai.dev", "platform_admin", "newAccess", "newRefresh")
         coEvery { authRepository.refreshToken() } returns Result.Success(newSession)
 
         val result = manager.refreshAndRetry {
@@ -122,7 +122,7 @@ class TokenRefreshManagerTest {
     @Test
     fun `concurrent 401 requests do not crash`() = runTest {
         val manager = createManager()
-        val newSession = AdminSession("admin@nearai.dev", "admin", "newAccess", "newRefresh")
+        val newSession = AdminSession("admin@nearai.dev", "platform_admin", "newAccess", "newRefresh")
         coEvery { authRepository.refreshToken() } returns Result.Success(newSession)
 
         // Launch two concurrent requests that always return 401
@@ -147,7 +147,7 @@ class TokenRefreshManagerTest {
     @Test
     fun `concurrent 401 - at least one succeeds after refresh`() = runTest {
         val manager = createManager()
-        val newSession = AdminSession("admin@nearai.dev", "admin", "newAccess", "newRefresh")
+        val newSession = AdminSession("admin@nearai.dev", "platform_admin", "newAccess", "newRefresh")
         coEvery { authRepository.refreshToken() } returns Result.Success(newSession)
 
         var callCount = 0

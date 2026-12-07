@@ -201,7 +201,7 @@ class DashboardRepositoryImplTest {
     fun `getDashboardData with 401 triggers refresh and retry on success`() = runTest {
         val repo = createRepository()
         val dto = DashboardResponseDto(totalUsers = 100)
-        val newSession = AdminSession("admin@nearai.dev", "admin", "newAccess", "newRefresh")
+        val newSession = AdminSession("admin@nearai.dev", "platform_admin", "newAccess", "newRefresh")
 
         coEvery { authRepository.refreshToken() } returns Result.Success(newSession)
 
